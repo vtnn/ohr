@@ -72,6 +72,9 @@ if args.isEmpty {
 let env = ProcessInfo.processInfo.environment
 var mode: String = "transcribe"
 var cliLanguage: String? = env["OHR_LANGUAGE"]
+var cliPrompt: String? = env["OHR_PROMPT"]
+var cliEnhanceAudio: Bool = !["0", "false", "no"].contains((env["OHR_ENHANCE_AUDIO"] ?? "1").lowercased())
+var cliLegacyMode: Bool = false
 var serverPort: Int = Int(env["OHR_PORT"] ?? "") ?? 11434
 var serverHost: String = env["OHR_HOST"] ?? "127.0.0.1"
 var serverCORS: Bool = false
@@ -141,9 +144,15 @@ while !args.isEmpty {
     case "--no-color":
         noColorFlag = true
 
-    // Language
+    // Language & Prompt
     case "-l", "--language":
         cliLanguage = nextArg(&args, arg)
+    case "--prompt":
+        cliPrompt = nextArg(&args, arg)
+    case "--no-enhance":
+        cliEnhanceAudio = false
+    case "--legacy":
+        cliLegacyMode = true
 
     // Modes
     case "--listen":
@@ -233,11 +242,16 @@ case "serve":
 
 default:
     // Transcribe mode
+    let txOptions = TranscriptionOptions(
+        prompt: cliPrompt,
+        enhanceAudio: cliEnhanceAudio,
+        legacyMode: cliLegacyMode
+    )
     if filePaths.isEmpty {
         if isatty(STDIN_FILENO) == 0 {
             // Stdin pipe
             do {
-                try await transcribeFromStdin(language: cliLanguage)
+                try await transcribeFromStdin(language: cliLanguage, options: txOptions)
             } catch {
                 let classified = OhrError.classify(error)
                 printError("\(classified.cliLabel) \(classified.openAIMessage)")
@@ -250,7 +264,12 @@ default:
     } else {
         for path in filePaths {
             do {
-                try await transcribeFileCommand(path: path, language: cliLanguage, timestamps: showTimestamps)
+                try await transcribeFileCommand(
+                    path: path,
+                    language: cliLanguage,
+                    timestamps: showTimestamps,
+                    options: txOptions
+                )
             } catch {
                 let classified = OhrError.classify(error)
                 printError("\(classified.cliLabel) \(classified.openAIMessage)")

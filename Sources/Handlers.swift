@@ -45,11 +45,15 @@ func handleTranscription(
     trace.events.append("parsed \(parts.count) parts")
 
     // Extract fields
+    let env = ProcessInfo.processInfo.environment
     var fileData: Data? = nil
     var filename: String? = nil
     var responseFormatStr: String? = nil
     var language: String? = nil
     var temperature: Double? = nil
+    var prompt: String? = env["OHR_PROMPT"]
+    var enhanceAudio: Bool = !["0", "false", "no"].contains((env["OHR_ENHANCE_AUDIO"] ?? "1").lowercased())
+    var legacyMode: Bool = false
 
     for part in parts {
         switch part.name {
@@ -68,8 +72,20 @@ func handleTranscription(
             // Accept but don't use — we only have one model
             break
         case "prompt":
-            // Accept but don't use — SpeechAnalyzer doesn't support prompting
-            break
+            if let str = String(data: part.data, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines), !str.isEmpty {
+                prompt = str
+            }
+        case "enhance_audio":
+            if let str = String(data: part.data, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+                enhanceAudio = !["0", "false", "no"].contains(str)
+            }
+        case "legacy":
+            if let str = String(data: part.data, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+                legacyMode = ["1", "true", "yes"].contains(str)
+            }
         default:
             break
         }
@@ -111,7 +127,8 @@ func handleTranscription(
     // Transcribe
     let result: TranscriptionResult
     do {
-        result = try await transcribeFile(url: tempURL, language: language)
+        let txOptions = TranscriptionOptions(prompt: prompt, enhanceAudio: enhanceAudio, legacyMode: legacyMode)
+        result = try await transcribeFile(url: tempURL, language: language, options: txOptions)
         trace.events.append("transcribed: \(result.segments.count) segments, \(String(format: "%.1f", result.duration))s")
     } catch {
         let classified = OhrError.classify(error)

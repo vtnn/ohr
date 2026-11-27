@@ -9,7 +9,12 @@ import OhrCore
 // MARK: - File Transcription
 
 /// Transcribe a single audio file and print the result.
-func transcribeFileCommand(path: String, language: String?, timestamps: Bool) async throws {
+func transcribeFileCommand(
+    path: String,
+    language: String?,
+    timestamps: Bool,
+    options: TranscriptionOptions = .init()
+) async throws {
     let url = URL(fileURLWithPath: path)
     guard FileManager.default.fileExists(atPath: path) else {
         throw OhrError.fileNotFound(path)
@@ -18,7 +23,7 @@ func transcribeFileCommand(path: String, language: String?, timestamps: Bool) as
         throw OhrError.unsupportedFormat(url.pathExtension)
     }
 
-    let result = try await transcribeFile(url: url, language: language)
+    let result = try await transcribeFile(url: url, language: language, options: options)
 
     switch outputFormat {
     case .plain:
@@ -52,7 +57,7 @@ func transcribeFileCommand(path: String, language: String?, timestamps: Bool) as
 // MARK: - Stdin Transcription
 
 /// Transcribe audio piped via stdin.
-func transcribeFromStdin(language: String?) async throws {
+func transcribeFromStdin(language: String?, options: TranscriptionOptions = .init()) async throws {
     // Read raw binary data from stdin directly (not readLine — that corrupts binary audio)
     let data = FileHandle.standardInput.readDataToEndOfFile()
 
@@ -67,7 +72,7 @@ func transcribeFromStdin(language: String?) async throws {
     defer { try? FileManager.default.removeItem(at: tempURL) }
 
     try data.write(to: tempURL)
-    try await transcribeFileCommand(path: tempURL.path, language: language, timestamps: false)
+    try await transcribeFileCommand(path: tempURL.path, language: language, timestamps: false, options: options)
 }
 
 /// Detect audio format from magic bytes in the file header.
@@ -220,6 +225,9 @@ func printUsage() {
       --vtt                        Shorthand for -o vtt
       --timestamps                 Show timestamps in plain text output
       -l, --language <code>        Language code (e.g. en-US, de-DE)
+      --prompt <phrases>           Comma-separated vocabulary hints (max 100)
+      --no-enhance                 Disable adaptive far-field audio boost
+      --legacy                     Use unoptimized baseline DictationTranscriber
       -q, --quiet                  Suppress headers and chrome
       --no-color                   Disable ANSI colors
 
