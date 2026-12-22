@@ -8,3 +8,5 @@ DerivedData/
 __pycache__/
 *.pyc
 .pytest_cache/
+benchmark_audio/
+benchmark_*results*.json
